@@ -1,0 +1,33 @@
+name: Offline checks
+on:
+  push:
+    branches: [feedback-upstream]
+  pull_request:
+    branches: [feedback-upstream]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit
+      - name: Run utility tests without a mail service
+        run: node_modules/.bin/mocha test/utils.test.js test/options.test.js test/bccHelpers.test.js
+      - name: Build styles with Dart Sass
+        run: npm run css
+      - name: Check the production container without starting the server
+        run: |
+          docker build -f docker/Dockerfile -t local-maildev .
+          docker run --rm --network=none --entrypoint node local-maildev -e '
+            const assert = require("node:assert/strict");
+            assert.equal(require("./lib/utils").makeId().length, 8);
+            for (const pkg of ["nodemailer", "smtp-server", "socket.io", "express"]) require(pkg);
+          '
